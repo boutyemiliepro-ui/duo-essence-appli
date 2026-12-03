@@ -35,7 +35,7 @@ header{background:var(--vert);color:var(--creme);padding:16px 16px 0;position:st
 nav{display:flex;gap:2px;max-width:1000px;margin:12px auto 0;overflow-x:auto;scrollbar-width:none}
 nav button{background:none;border:0;color:var(--creme);opacity:.75;padding:10px 12px;font:inherit;font-weight:700;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
 .aide h3{font-family:"Playfair Display",serif;color:var(--vert);margin:16px 0 4px;font-size:17px}.aide h3:first-child{margin-top:0}.aide p{margin:4px 0;line-height:1.5}
-body.simple #nav button[data-v="cad"],body.simple #nav button[data-v="cons"],body.simple #nav button[data-v="hist"]{display:none}
+body.simple #nav button[data-v="cad"],body.simple #nav button[data-v="cons"]{display:none}
 nav button.on{opacity:1;border-color:var(--or);color:var(--or2)}
 main{max-width:1000px;margin:0 auto;padding:16px 14px 70px}
 input,select{font:inherit;padding:9px 11px;border:1px solid var(--ligne);border-radius:9px;background:var(--blanc);color:var(--texte);width:100%}
@@ -250,7 +250,8 @@ textarea{font:inherit;padding:9px 11px;border:1px solid var(--ligne);border-radi
 
   <!-- VENTE -->
   <section id="v-vente" class="hide">
-    <h2>Nouvelle vente</h2>
+    <h2 id="vTitre">Nouvelle vente</h2>
+    <div id="editBan" class="hide" style="background:#FFF6E0;border:1px solid var(--or);border-radius:12px;padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>✏️ <b>Tu modifies une vente.</b> Corrige puis appuie sur « Enregistrer ».</span><button class="btn ghost small" id="editCancel">Annuler la modification</button></div>
     <div class="box">
       <div class="search"><input id="qVente" placeholder="🔎 Tape un nom ou un numéro (ex : 006W, Addiction, gel douche…)" autocomplete="off"><div class="results hide" id="rVente"></div></div>
       <div class="lh" id="lhVente"><span>Produit</span><span>Qté</span><span>Prix vendu</span><span></span></div>
@@ -792,14 +793,16 @@ async function valider(mode){
   else if(mode==="cadeau"){ m.client=$("cCad").value.trim(); m.note=$("nCad").value.trim(); }
   else m.note=$("nEntree").value.trim();
   const venteCli = mode==="vente" && m.client ? {k:slug(m.client), nom:m.client, tel:$("tVenteTel").value.trim(), anniv:$("aVente").value, prods:m.lines.map(l=>l.ref)} : null;
-  try{ await store.add(m);
+  const enEdit = mode==="vente" && EDIT_ID;
+  if(enEdit){ const old=MVTS.find(x=>x.id===EDIT_ID); if(old){ m.created=old.created; if(old.bon) m.bon=old.bon; if(old.rel) m.rel=old.rel; m.lines.forEach(l=>{ const o=(old.lines||[]).find(x=>x.ref===l.ref&&x.cmd); if(l.cmd&&o) l.cmdOk=o.cmdOk||0; }); } }
+  try{ if(enEdit){ await store.upd(EDIT_ID,m); finEdit(); } else await store.add(m);
     if(venteCli){ const old=CLIS[venteCli.k]||{}; const nx={...old,nom:old.nom||venteCli.nom}; if(venteCli.tel) nx.tel=venteCli.tel; if(venteCli.anniv) nx.anniv=venteCli.anniv; if(!old.cree) nx.cree=today();
       if(JSON.stringify(nx)!==JSON.stringify(old)) { try{ await store.setCli(venteCli.k,nx); }catch(e){} }
       }
-    if(mode==="vente") montrerApres(m, venteCli);
+    if(mode==="vente"&&!enEdit) montrerApres(m, venteCli); else if(enEdit) $("vipBox").classList.add("hide");
     if(mode==="cadeau"){ $("cCad").value=""; $("nCad").value=""; }
     $("tVenteTel").value=""; $("aVente").value="";
-    PANIER[mode]=[]; $("cVente").value=""; $("pVente").checked=true;$("nEntree").value=""; renderPanier(mode); toast(mode==="vente"?"Vente enregistrée ✓":mode==="cadeau"?"Cadeau enregistré ✓ (sorti du stock)":"Stock mis à jour ✓"); }
+    PANIER[mode]=[]; $("cVente").value=""; $("pVente").checked=true;$("nEntree").value=""; renderPanier(mode); toast(enEdit?"Vente modifiée ✓ — le stock est recalculé":mode==="vente"?"Vente enregistrée ✓":mode==="cadeau"?"Cadeau enregistré ✓ (sorti du stock)":"Stock mis à jour ✓"); }
   catch(e){ toast(errMsg(e)); }
   btn.disabled=false;
 }
@@ -937,7 +940,7 @@ function renderCli(){
       ${(()=>{const f=filleules(c.k); return f.length?`<div>🤝 <b>A parrainé :</b> ${f.map(x=>esc(x.nom)).join(", ")} ${waBtn(c,"parrain",f[f.length-1].nom)}</div>`:"";})()}
       ${c.marraine?`<div class="muted">🤝 Parrainée par ${esc(c.marraine)}</div>`:""}
       ${formCli(c,false)}
-      ${c.achats.length?`<div><b>Historique d'achats</b><ul style="margin:6px 0 0;padding-left:18px;font-size:13px">${c.achats.sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<li>${fr(m.date)} — ${(m.lines||[]).map(l=>{const p=PROD[l.ref];return l.q+" × "+esc(p?label(p)+" "+p.fmt:l.ref);}).join(", ")} — <b>${eur((m.lines||[]).reduce((a,l)=>a+l.q*l.p,0))}</b>${m.paye===false?" · <span style='color:var(--rouge)'>à encaisser</span>":""} · relances : ${ETAPES.map(([k,j,lb])=>(m.rel&&m.rel[k]?"✓ ":addJ(m.date,j)>today()?"⏳ ":"• ")+lb).join(", ")}</li>`).join("")}</ul></div>`:""}
+      ${c.achats.length?`<div><b>Historique d'achats</b><ul style="margin:6px 0 0;padding-left:18px;font-size:13px">${c.achats.sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<li>${fr(m.date)} — ${(m.lines||[]).map(l=>{const p=PROD[l.ref];return l.q+" × "+esc(p?label(p)+" "+p.fmt:l.ref);}).join(", ")} — <b>${eur((m.lines||[]).reduce((a,l)=>a+l.q*l.p,0))}</b>${m.paye===false?" · <span style='color:var(--rouge)'>à encaisser</span>":""} · relances : ${ETAPES.map(([k,j,lb])=>(m.rel&&m.rel[k]?"✓ ":addJ(m.date,j)>today()?"⏳ ":"• ")+lb).join(", ")} <span style="white-space:nowrap"><button class="btn ghost small" data-edv="${esc(m.id)}">✏️</button> <button class="btn ghost small" data-supv="${esc(m.id)}">🗑️</button></span></li>`).join("")}</ul></div>`:""}
     </div>`:""}</div>`;}).join("")
     : `<div class="empty">${L.length?"Aucune cliente ici.":"Ajoute ta première cliente avec « + Nouvelle cliente », ou mets son nom quand tu enregistres une vente."}</div>`;
 }
@@ -1122,6 +1125,24 @@ async function bonImage(b){
   if(window.claude&&window.claude.use){ let dl=null; try{ dl=await window.claude.use("downloads"); }catch(e){} if(dl){ try{ await dl.save({filename:nom,data:blob}); toast("Image enregistrée ✓"); }catch(e){ toast("Téléchargement annulé"); } return; } }
   const u=URL.createObjectURL(blob), a=document.createElement("a"); a.href=u; a.download=nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); toast("Image téléchargée ✓"); }
 
+/* ---------- modifier / supprimer une vente ---------- */
+let EDIT_ID=null;
+const venteId = id => id==="__last" ? (DERNIERE&&MVTS.find(x=>x.created===DERNIERE.created)||{}).id : id;
+function finEdit(){ EDIT_ID=null; $("editBan").classList.add("hide"); $("vTitre").textContent="Nouvelle vente"; $("okVente").textContent=OK_TXT; }
+const OK_TXT=$("okVente").textContent;
+function editerVente(id){ const m=MVTS.find(x=>x.id===id); if(!m){ toast("Vente introuvable"); return; }
+  EDIT_ID=id; PANIER.vente=(m.lines||[]).filter(l=>PROD[l.ref]).map(l=>({ref:l.ref,q:l.q,p:l.p,cmd:!!l.cmd}));
+  $("dVente").value=m.date||today(); $("cVente").value=m.client||""; const c=m.client&&CLIS[slug(m.client)]; $("tVenteTel").value=(c&&c.tel)||""; $("aVente").value=(c&&c.anniv)||"";
+  $("pVente").checked=m.paye!==false; if(m.vendeur){ const sel=$("vVente"); if(![...sel.options].some(o=>o.value===m.vendeur)) sel.insertAdjacentHTML("beforeend",`<option>${esc(m.vendeur)}</option>`); sel.value=m.vendeur; }
+  $("vipBox").classList.add("hide"); $("modal").classList.add("hide"); $("editBan").classList.remove("hide"); $("editBan").style.display="flex"; $("vTitre").textContent="Modifier la vente"; $("okVente").textContent="💾 Enregistrer la modification";
+  renderPanier("vente"); allerA("vente"); window.scrollTo(0,0); }
+$("editCancel").onclick=()=>{ finEdit(); PANIER.vente=[]; $("cVente").value=""; $("tVenteTel").value=""; $("aVente").value=""; renderPanier("vente"); };
+document.addEventListener("click",async e=>{
+  const ed=e.target.closest("button[data-edv]"); if(ed){ const id=venteId(ed.dataset.edv); if(id) editerVente(id); return; }
+  const sp=e.target.closest("button[data-supv]"); if(!sp) return; const id=venteId(sp.dataset.supv); if(!id) return;
+  if(sp.dataset.sure!=="1"){ sp.dataset.sure="1"; sp.dataset.old=sp.textContent; sp.textContent="Sûre ? Appuie encore"; sp.classList.add("danger"); setTimeout(()=>{ if(sp.isConnected&&sp.dataset.sure){ sp.dataset.sure=""; sp.textContent=sp.dataset.old; sp.classList.remove("danger"); } },4000); return; }
+  try{ await store.del(id); if(sp.dataset.supv==="__last") $("vipBox").classList.add("hide"); if(EDIT_ID===id) $("editCancel").click(); toast("Vente supprimée — le stock est recalculé"); }catch(err){ toast("Pas supprimé, réessaie"); } });
+
 /* ---------- modal ---------- */
 const ouvrir = h => { $("mBody").innerHTML=h; $("modal").classList.remove("hide"); };
 $("mClose").onclick=()=>$("modal").classList.add("hide");
@@ -1218,7 +1239,7 @@ const prodNom = refs => { const p=refs.map(r=>PROD[r]).filter(Boolean)[0]; retur
 document.addEventListener("click",async e=>{ const b=e.target.closest("[data-copy]"); if(!b) return; try{ await navigator.clipboard.writeText(b.dataset.copy); toast("Message copié ✓ — colle-le dans WhatsApp"); }catch(err){ toast("Copie impossible"); } });
 
 let DERNIERE=null;
-function montrerApres(m,vc){ DERNIERE=m; const box=$("vipBox"); let h=`<h3>🎉 Vente enregistrée${m.client?" pour "+esc(m.client):""}</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn or small" data-recu2="1">🧾 Voir / envoyer le reçu</button></div>`;
+function montrerApres(m,vc){ DERNIERE=m; const box=$("vipBox"); let h=`<h3>🎉 Vente enregistrée${m.client?" pour "+esc(m.client):""}</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn or small" data-recu2="1">🧾 Voir / envoyer le reçu</button><button class="btn ghost small" data-edv="__last">✏️ Modifier</button><button class="btn ghost small" data-supv="__last">🗑️ Supprimer</button></div>`;
   if(vc){ const k=vc.k, c={...(CLIS[k]||{}),nom:(CLIS[k]||{}).nom||vc.nom,tel:vc.tel||(CLIS[k]||{}).tel};
     let n=MVTS.filter(x=>x.t==="vente"&&x.client&&slug(x.client)===k).length; if(!MVTS.some(x=>x.created===m.created)) n++;
     const N=REGL.fidN||5;
@@ -1252,14 +1273,14 @@ function renderHist(){
     const d=m.date?m.date.split("-").reverse().join("/"):"";
     return `<div class="hcard ${m.t==="entree"?"e":m.t==="ajust"?"a":""}"><div class="hd"><span class="tag ${t[1]}">${t[0]}</span><b>${d}</b>${m.client?`<span class="muted">· ${esc(m.client)}</span>`:""}${m.vendeur?`<span class="muted">· par ${esc(m.vendeur)}</span>`:""}${m.t==="vente"&&m.paye===false?`<span class="tag p">À encaisser</span>`:""}${m.note?`<span class="muted">· ${esc(m.note)}</span>`:""}<span class="m">${m.t==="ajust"?"":eur(tot)+" · "+fmtPt((m.lines||[]).reduce((s,l)=>s+l.q*(l.pt??(PROD[l.ref]?PROD[l.ref].pts:0)),0))+" PT"}</span></div>
       <ul>${(m.lines||[]).map(l=>{const p=PROD[l.ref];return `<li>${m.t==="ajust"?(l.q>0?"+":""):""}${l.q} × ${esc(p?label(p)+" ("+p.fmt+")":l.ref)}${m.t!=="ajust"?" — "+eur(l.p):""}${l.cmd?(l.cmdOk===2?" · ✓ livré":l.cmdOk===1?" · 🚚 commandé":" · 🛒 à commander"):""}</li>`;}).join("")}</ul>
-      <div style="text-align:right;margin-top:6px;display:flex;gap:6px;justify-content:flex-end">${m.t==="vente"?`<button class="btn ghost small" data-recu="${esc(m.id)}">🧾 Reçu</button>`:""}${m.t==="depense"&&m.cat?`<span class="muted" style="margin-right:auto">${esc(m.cat)}</span>`:""}${m.t==="vente"&&m.paye===false?`<button class="btn small" data-pay="${esc(m.id)}">💶 Marquer payé</button>`:""}<button class="btn ghost small" data-del="${esc(m.id)}">Supprimer</button></div></div>`;}).join("")
+      <div style="text-align:right;margin-top:6px;display:flex;gap:6px;justify-content:flex-end">${m.t==="vente"?`<button class="btn ghost small" data-recu="${esc(m.id)}">🧾 Reçu</button>`:""}${m.t==="depense"&&m.cat?`<span class="muted" style="margin-right:auto">${esc(m.cat)}</span>`:""}${m.t==="vente"&&m.paye===false?`<button class="btn small" data-pay="${esc(m.id)}">💶 Marquer payé</button>`:""}${m.t==="vente"?`<button class="btn ghost small" data-edv="${esc(m.id)}">✏️ Modifier</button>`:""}<button class="btn ghost small" data-del="${esc(m.id)}">🗑️ Supprimer</button></div></div>`;}).join("")
     : `<div class="empty">Rien pour l'instant.</div>`;
 }
 $("hList").addEventListener("click",async e=>{
   const rb=e.target.closest("button[data-recu]"); if(rb){ const m=MVTS.find(x=>x.id===rb.dataset.recu); if(m) ouvrirRecu(m); return; }
   const pb=e.target.closest("button[data-pay]"); if(pb){ try{await store.upd(pb.dataset.pay,{paye:true});toast("Payé ✓");}catch(err){toast(errMsg(err));} return; }
   const b=e.target.closest("button[data-del]"); if(!b)return;
-  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer la suppression";b.classList.add("danger");b.classList.remove("ghost");setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent="Supprimer";b.classList.remove("danger");b.classList.add("ghost");}},4000);return;}
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirmer la suppression";b.classList.add("danger");b.classList.remove("ghost");setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent="🗑️ Supprimer";b.classList.remove("danger");b.classList.add("ghost");}},4000);return;}
   try{await store.del(b.dataset.del);toast("Supprimé — le stock est recalculé");}catch(err){toast("Pas supprimé, réessaie");}
 });
 
