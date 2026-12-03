@@ -1,9 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Chaque personne ne peut lire et écrire QUE ses propres données
+    // Code d'équipe : le vrai code est seulement dans la console Firebase
+    match /membres/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.code == "CODE_SECRET";
+    }
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if request.auth != null && request.auth.uid == uid
+                         && exists(/databases/$(database)/documents/membres/$(request.auth.uid));
     }
   }
 }
