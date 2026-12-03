@@ -45,6 +45,9 @@ function ajouterInterface(){
       <input id="lienCat" readonly style="font-size:12px;margin-bottom:8px">
       <div class="toolbar"><button class="btn or" id="lienCopy">📋 Copier le lien</button><button class="btn" id="lienWa">📲 Envoyer sur WhatsApp</button><button class="btn ghost" id="lienVoir">👀 Voir ma page</button></div>
       <label class="f" style="margin-top:10px">Mon téléphone (pour que les clientes puissent me joindre)<input id="vitTel" type="tel" placeholder="06 12 34 56 78"></label>
+      <div style="margin-top:12px;font-weight:600">💳 Moyens de paiement que j'accepte</div>
+      <div class="pays" id="vitPay" style="margin-top:6px"></div>
+      <label class="f" style="margin-top:8px" id="vitWeroL">Mon numéro Wero<input id="vitWero" type="tel" placeholder="06 12 34 56 78"></label>
       <div class="muted" style="font-size:12px;margin-top:4px">La page prend le nom et la couleur de « Personnaliser mon appli ». Pense à 💾 Enregistrer les réglages après un changement.</div></div>
     <h2>📊 Partager mes totaux avec ma marraine</h2>
     <div class="box"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pPartage" style="width:22px;height:22px" checked><span>Emilie voit mes <b>totaux du mois</b> (chiffre, points, palier). Jamais mes clientes ni le détail de mes ventes.</span></label></div>`);
@@ -54,15 +57,23 @@ function ajouterInterface(){
   $("lienVoir").onclick=()=>window.open(lienCatalogue(),"_blank");
   $("vitTel").value=(REGL.bon&&REGL.bon.tel)||"";
   $("vitTel").addEventListener("change",publierVitrine);
+  const B0=REGL.bon||{}; let PV=Array.isArray(B0.payV)?B0.payV.slice():["Espèces","Wero"];
+  $("vitWero").value=B0.wero||(EQ.admin?"06 82 02 31 54":"")||B0.tel||"";
+  const dessinPay=()=>{ $("vitPay").innerHTML=PAY_V.map(p=>`<button data-p="${p}" class="${PV.includes(p)?"on":""}">${p}</button>`).join(""); $("vitWeroL").classList.toggle("hide",!PV.includes("Wero")); };
+  dessinPay();
+  const savePay=async()=>{ const bon={...(REGL.bon||{}),payV:PV,wero:$("vitWero").value.trim()}; try{ await store.saveRegl({...REGL,bon}); REGL.bon=bon; publierVitrine(); toast("Paiements enregistrés ✓"); }catch(e){ toast("Pas enregistré, réessaie"); } };
+  $("vitPay").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; const p=b.dataset.p; PV=PV.includes(p)?PV.filter(x=>x!==p):PAY_V.filter(x=>PV.includes(x)||x===p); dessinPay(); savePay(); });
+  $("vitWero").addEventListener("change",savePay);
   $("pPartage").addEventListener("change",async e=>{ try{ await EQ.mref.update({partage:e.target.checked, stats: e.target.checked?calcStats():null}); EQ.lastStats=""; toast(e.target.checked?"Totaux partagés ✓":"Partage arrêté"); }catch(err){ toast("Pas enregistré, réessaie"); } });
   $("okRegl").addEventListener("click",()=>setTimeout(publierVitrine,800));
   $("recList").addEventListener("click",clicRecue);
   if($("eqAcces")) $("eqAcces").addEventListener("click",clicAcces);
 }
 
+const PAY_V=["Espèces","Wero","Virement","Carte bancaire","PayPal","Chèque"];
 /* ---------- vitrine publique (infos lues par la page catalogue) ---------- */
 async function publierVitrine(){ if(!EQ.fs) return; const t=$("vitTel").value.trim(); if(REGL.bon) REGL.bon.tel=REGL.bon.tel||t;
-  try{ await EQ.fs.collection("vitrines").doc(EQ.u.uid).set({nom:NOM(),coul:REGL.coul||"vert",tel:t,vend:monNom(),remises:REGL.remises||{},maj:new Date().toISOString()}); }catch(e){} }
+  try{ await EQ.fs.collection("vitrines").doc(EQ.u.uid).set({nom:NOM(),coul:REGL.coul||"vert",tel:t,vend:monNom(),pay:Array.isArray((REGL.bon||{}).payV)?REGL.bon.payV:["Espèces","Wero"],wero:(REGL.bon||{}).wero||($("vitWero")?$("vitWero").value.trim():""),remises:REGL.remises||{},maj:new Date().toISOString()}); }catch(e){} }
 
 /* ---------- stats partagées ---------- */
 function calcStats(){ const mo=moisCourant(); const v=MVTS.filter(m=>m.t==="vente"&&(m.date||"").startsWith(mo)); const s=statsVentes(v);
@@ -77,13 +88,14 @@ function renderCmdRecues(){ const n=EQ.cmds.filter(c=>!c.vu).length; ["bRec","bR
   if(!$("recList")) return;
   $("recList").innerHTML = EQ.cmds.length ? EQ.cmds.map(c=>{ const t=(c.lines||[]).reduce((a,l)=>a+l.q*l.p,0);
     return `<div class="box" style="margin-bottom:10px;${c.vu?"":"border:2px solid var(--or)"}"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${eqEsc(c.prenom)} ${eqEsc(c.nom)}</b>${c.vu?"":` <span class="chip" style="background:var(--or);color:#fff">Nouveau</span>`}<div class="muted" style="font-size:12px">${eqEsc(c.tel||"")} · ${fr((c.created||"").slice(0,10))}</div></div><b>${eur(t)}</b></div>
-    <ul style="margin:8px 0;padding-left:18px;font-size:13px">${(c.lines||[]).map(l=>{const p=PROD[l.ref]; return `<li>${l.q} × ${eqEsc(p?label(p)+" "+p.fmt:l.ref)} — ${eur(l.p)}</li>`;}).join("")}</ul>${c.note?`<div class="muted" style="font-size:13px">📝 ${eqEsc(c.note)}</div>`:""}
+    <ul style="margin:8px 0;padding-left:18px;font-size:13px">${(c.lines||[]).map(l=>{const p=PROD[l.ref]; return `<li>${l.q} × ${eqEsc(p?label(p)+" "+p.fmt:l.ref)} — ${eur(l.p)}</li>`;}).join("")}</ul>${c.paie?`<div style="font-size:13px;margin-bottom:4px">💳 Paiement : <b>${eqEsc(c.paie)}</b></div>`:""}${c.note?`<div class="muted" style="font-size:13px">📝 ${eqEsc(c.note)}</div>`:""}
     <div class="toolbar" style="margin-top:8px"><button class="btn or small" data-rc="bon" data-id="${c.id}">🧾 Créer le bon</button>${c.tel?`<a class="btn ghost small" href="https://wa.me/${waNum(c.tel)}?text=${encodeURIComponent("Coucou "+c.prenom+" ! J'ai bien reçu ta commande, je m'en occupe 😊")}" target="_blank" rel="noopener">📲 Répondre</a>`:""}<button class="btn ghost small" data-rc="del" data-id="${c.id}">🗑️ Supprimer</button></div></div>`; }).join("") : `<div class="empty">Aucune commande reçue pour l'instant. Envoie ton lien catalogue (⚙️ Réglages) à tes clientes 😉</div>`; }
 async function clicRecue(e){ const b=e.target.closest("button[data-rc]"); if(!b) return; const c=EQ.cmds.find(x=>x.id===b.dataset.id); if(!c) return; const ref=EQ.fs.collection("commandes").doc(c.id);
   if(b.dataset.rc==="del"){ if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="Sûre ? Appuie encore"; return; } try{ await ref.delete(); toast("Commande supprimée"); }catch(err){ toast("Pas supprimé, réessaie"); } return; }
   // créer le bon
   $("bPrenom").value=c.prenom||""; $("bNom2").value=c.nom||""; $("bTel").value=c.tel||""; $("bMail").value=c.email||""; $("bNote").value=c.note||""; $("dBon").value=today();
   PANIER.bon=(c.lines||[]).filter(l=>PROD[l.ref]).map(l=>({ref:l.ref,q:l.q,p:PROD[l.ref].prix})); renderPanier("bon");
+  if(c.paie){ const pb=[...document.querySelectorAll("#bPay button")].find(x=>x.dataset.p===c.paie); if(pb) pb.click(); }
   try{ await ref.update({vu:true}); }catch(err){}
   document.querySelector('#bonSeg button[data-b="nouveau"]').click(); toast("Vérifie, choisis le paiement et valide le bon ✓"); window.scrollTo(0,0); }
 
@@ -125,6 +137,9 @@ async function startVitrine(fs, uid){
   if(!V.nom&&!V.vend&&!Object.keys(V).length){ div.innerHTML=`<div class="vh"><b>Catalogue</b></div><div class="empty">Ce lien n'est pas (encore) actif. Demande un nouveau lien à ta conseillère 😊</div>`; return; }
   REGL.coul=V.coul||"vert"; REGL.nom=V.nom||""; if(V.remises) REGL.remises={...REGL.remises,...V.remises}; try{ appliquerTheme(); }catch(e){} recalcPrix();
   const CART=[]; let FAMV="";
+  const PAYC=Array.isArray(V.pay)?V.pay.filter(p=>typeof p==="string").slice(0,8):["Espèces","Wero"];
+  const infoPay=p=> p==="Wero"? (V.wero?`Envoie le montant par <b>Wero</b> au <b>${eqEsc(V.wero)}</b> depuis l'appli de ta banque, en mettant ton prénom en message 😊`:`Ta conseillère t'enverra son numéro Wero.`)
+    : p==="Espèces"? `Tu règles en espèces à la remise de ta commande.` : p==="Virement"? `Ta conseillère t'enverra son RIB.` : p==="PayPal"? `Ta conseillère t'enverra son lien PayPal.` : p==="Carte bancaire"? `Paiement par carte à la remise de ta commande.` : p==="Chèque"? `Tu règles par chèque à la remise de ta commande.` : "";
   div.innerHTML=`<div class="vh"><small>${eqEsc(V.nom||"Duo d'Essence")}</small><b>Mon catalogue</b><div style="font-size:13px;opacity:.85">${V.vend?"avec "+eqEsc(V.vend):""}</div></div>
     <div class="search"><input id="vQ" placeholder="🔎 Cherche un parfum, une marque, un produit… (ex : Sauvage, vanille, gel douche)" autocomplete="off"></div>
     <div class="famb" id="vFam" style="margin:10px 0"></div>
@@ -144,16 +159,18 @@ async function startVitrine(fs, uid){
     ouvrir(`<h3 style="margin-top:0">🛍️ Ma commande</h3><div id="vLines">${CART.map((l,i)=>{const p=PROD[l.ref]; return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1;font-size:13px">${eqEsc(label(p))} <span class="muted">${eqEsc(p.fmt||"")}</span></span><input type="number" min="0" value="${l.q}" data-i="${i}" style="width:60px"><b style="white-space:nowrap">${eur(l.p)}</b></div>`;}).join("")}</div>
       <div style="text-align:right;font-weight:700;margin:8px 0" id="vTot">Total : ${eur(t)}</div>
       <div class="form2"><label class="f">Prénom *<input id="vPre"></label><label class="f">Nom *<input id="vNom"></label><label class="f">Téléphone *<input id="vTel" type="tel"></label><label class="f">Email<input id="vMail" type="email"></label></div>
+      ${PAYC.length?`<div style="margin-top:10px;font-weight:600">💳 Comment veux-tu payer ? *</div><div class="pays" id="vPay" style="margin-top:6px">${PAYC.map(p=>`<button data-p="${eqEsc(p)}">${p==="Wero"?"📱 ":p==="Espèces"?"💶 ":""}${eqEsc(p)}</button>`).join("")}</div><div id="vPayInfo" class="muted" style="font-size:13px;margin-top:6px"></div>`:""}
       <label class="f" style="margin-top:6px">Un message ? (livraison, question…)<textarea id="vNote" style="min-height:50px"></textarea></label>
       <button class="btn or" id="vSend" style="width:100%;margin-top:10px">✓ Envoyer ma commande</button><div id="vMsg" style="color:var(--rouge);margin-top:6px"></div>
       <p class="muted" style="font-size:11px;margin-top:8px">Tes coordonnées servent uniquement à ta conseillère pour traiter ta commande.</p>`);
+    let PAYX=""; if($("vPay")) $("vPay").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PAYX=b.dataset.p; document.querySelectorAll("#vPay button").forEach(x=>x.classList.toggle("on",x===b)); $("vPayInfo").innerHTML=infoPay(PAYX); $("vMsg").textContent=""; });
     $("vLines").addEventListener("input",e=>{ const i=e.target.dataset.i; if(i==null) return; CART[i].q=Math.max(0,parseInt(e.target.value,10)||0); $("vTot").textContent="Total : "+eur(CART.reduce((a,l)=>a+l.q*l.p,0)); majCart(); });
     $("vSend").onclick=async()=>{ const L=CART.filter(l=>l.q>0).slice(0,40), pre=$("vPre").value.trim(), nom=$("vNom").value.trim(), tel=$("vTel").value.trim();
-      if(!pre||!nom||!tel){ $("vMsg").textContent="Écris ton prénom, ton nom et ton téléphone."; return; } if(!L.length){ $("vMsg").textContent="Ta commande est vide."; return; }
+      if(!pre||!nom||!tel){ $("vMsg").textContent="Écris ton prénom, ton nom et ton téléphone."; return; } if(!L.length){ $("vMsg").textContent="Ta commande est vide."; return; } if(PAYC.length&&!PAYX){ $("vMsg").textContent="Choisis comment tu veux payer."; return; }
       $("vSend").disabled=true;
-      try{ await fs.collection("commandes").add({pour:uid,prenom:pre.slice(0,40),nom:nom.slice(0,40),tel:tel.slice(0,25),email:$("vMail").value.trim().slice(0,80),note:$("vNote").value.trim().slice(0,400),lines:L.map(l=>({ref:String(l.ref).slice(0,30),q:Math.min(99,l.q),p:Math.round(l.p*100)/100})),created:new Date().toISOString()});
+      try{ await fs.collection("commandes").add({pour:uid,prenom:pre.slice(0,40),nom:nom.slice(0,40),tel:tel.slice(0,25),email:$("vMail").value.trim().slice(0,80),note:$("vNote").value.trim().slice(0,400),paie:String(PAYX||"").slice(0,30),lines:L.map(l=>({ref:String(l.ref).slice(0,30),q:Math.min(99,l.q),p:Math.round(l.p*100)/100})),created:new Date().toISOString()});
         CART.length=0; majCart();
-        $("mBody").innerHTML=`<h3 style="margin-top:0;color:var(--vert2)">✓ Commande envoyée !</h3><p>Merci ${eqEsc(pre)} 💚 ${eqEsc(V.vend||"Ta conseillère")} a bien reçu ta commande et va revenir vers toi très vite.</p>${V.tel?`<a class="btn or" style="display:block;text-align:center" href="https://wa.me/${waNum(V.tel)}?text=${encodeURIComponent("Coucou ! Je viens de passer commande sur ton catalogue 😊 ("+pre+" "+nom+")")}" target="_blank" rel="noopener">📲 Prévenir sur WhatsApp</a>`:""}`;
+        $("mBody").innerHTML=`<h3 style="margin-top:0;color:var(--vert2)">✓ Commande envoyée !</h3><p>Merci ${eqEsc(pre)} 💚 ${eqEsc(V.vend||"Ta conseillère")} a bien reçu ta commande et va revenir vers toi très vite.</p>${PAYX?`<div class="box" style="margin-bottom:10px;font-size:14px">💳 Paiement choisi : <b>${eqEsc(PAYX)}</b><br>${infoPay(PAYX)}</div>`:""}${V.tel?`<a class="btn or" style="display:block;text-align:center" href="https://wa.me/${waNum(V.tel)}?text=${encodeURIComponent("Coucou ! Je viens de passer commande sur ton catalogue 😊 ("+pre+" "+nom+")")}" target="_blank" rel="noopener">📲 Prévenir sur WhatsApp</a>`:""}`;
       }catch(e){ $("vMsg").textContent="L'envoi n'a pas marché, réessaie dans un instant."; $("vSend").disabled=false; } }; };
   montrer();
 }
