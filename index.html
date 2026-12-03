@@ -323,6 +323,9 @@ textarea{font:inherit;padding:9px 11px;border:1px solid var(--ligne);border-radi
     <p class="muted">« Remplir avec mes besoins » ajoute les produits vendus en « À commander » et ceux en stock bas. Ajuste les quantités, regarde ton palier, copie la liste pour ton back-office. « Commande passée » marque les ventes concernées comme commandées. Ensuite, quand tu reçois le colis, enregistre-le dans 📦 Réception.</p>
     <h2>Commandé, en attente de livraison</h2>
     <div class="box" id="cmdWait"></div>
+    <h2>✓ Livré récemment</h2>
+    <p class="muted" style="margin-top:-4px">Appuyé sur « Livré » par erreur ? Appuie sur ↩️ pour le remettre en attente.</p>
+    <div class="box" id="cmdDone"></div>
     <p class="muted">Ce sont les produits vendus en « 🛒 À commander ». Quand tu passes ta commande, appuie sur « Commandé ». Quand tu la remets à la cliente, appuie sur « Livré ». Ton stock ne bouge pas : ces produits ne passent pas par lui.</p>
   </section>
 
@@ -848,20 +851,23 @@ $("invOk").onclick=async()=>{ const lines=Object.entries(INV).filter(([r,v])=>v!
   $("invOk").disabled=true; try{ await store.add({t:"ajust",date:today(),lines,note:"Inventaire ("+lines.length+" produit"+(lines.length>1?"s":"")+")",created:new Date().toISOString()}); toast("Inventaire enregistré ✓"); stopInv(); }catch(e){ toast(errMsg(e)); $("invOk").disabled=false; } };
 
 /* ---------- à commander ---------- */
-function cmdItems(state){ const o={}; MVTS.forEach(m=>{ if(m.t!=="vente") return; (m.lines||[]).forEach((l,i)=>{ if(!l.cmd||(l.cmdOk||0)!==state) return; const k=l.ref; o[k]=o[k]||{ref:k,q:0,cli:[],refs:[]}; o[k].q+=l.q; if(m.client) o[k].cli.push(m.client); o[k].refs.push([m.id,i]); }); }); return Object.values(o).sort((a,b)=>(PROD[a.ref]?label(PROD[a.ref]):a.ref).localeCompare(PROD[b.ref]?label(PROD[b.ref]):b.ref)); }
+function cmdItems(state,depuis){ const o={}; MVTS.forEach(m=>{ if(m.t!=="vente") return; if(depuis&&(m.date||"")<depuis) return; (m.lines||[]).forEach((l,i)=>{ if(!l.cmd||(l.cmdOk||0)!==state) return; const k=l.ref; o[k]=o[k]||{ref:k,q:0,cli:[],refs:[]}; o[k].q+=l.q; if(m.client) o[k].cli.push(m.client); o[k].refs.push([m.id,i]); }); }); return Object.values(o).sort((a,b)=>(PROD[a.ref]?label(PROD[a.ref]):a.ref).localeCompare(PROD[b.ref]?label(PROD[b.ref]):b.ref)); }
 async function setCmd(refs,val){ const by={}; refs.forEach(([id,i])=>(by[id]=by[id]||[]).push(i)); for(const [id,is] of Object.entries(by)){ const m=MVTS.find(x=>x.id===id); if(!m) continue; const lines=m.lines.map((l,i)=>is.includes(i)?{...l,cmdOk:val}:l); await store.upd(id,{lines}); } }
 function cmdRow(it,btn){ const p=PROD[it.ref]; return `<tr><td><div class="pc">${thumb(p)}<div><b>${esc(p?label(p):it.ref)}</b>${repTxt(p)}<div class="muted">${esc(p?p.fmt:"")} · réf. ${esc(it.ref)}${it.cli.length?" · pour "+esc([...new Set(it.cli)].join(", ")):""}</div></div></div></td><td class="n"><span class="qte">${it.q}</span></td><td class="n">${btn}</td></tr>`; }
 function renderCmd(){
   const a=cmdItems(0), w=cmdItems(1), n=a.reduce((s,x)=>s+x.q,0);
   $("bCmd").textContent=n; $("bCmd").classList.toggle("hide",!n);
   $("cmdList").innerHTML = a.length ? `<table><tbody>${a.map((it,k)=>cmdRow(it,`<button class="btn small" data-cok="${k}">Commandé</button>`)).join("")}</tbody></table>` : `<div class="empty">Rien à commander pour l'instant ✓</div>`;
-  $("cmdWait").innerHTML = w.length ? `<table><tbody>${w.map((it,k)=>cmdRow(it,`<button class="btn ghost small" data-cliv="${k}">Livré</button>`)).join("")}</tbody></table>` : `<div class="empty">Aucune commande en attente.</div>`;
+  $("cmdWait").innerHTML = w.length ? `<table><tbody>${w.map((it,k)=>cmdRow(it,`<button class="btn ghost small" data-cliv="${k}">Livré</button> <button class="btn ghost small" data-cback="${k}" title="Remettre à commander">↩️</button>`)).join("")}</tbody></table>` : `<div class="empty">Aucune commande en attente.</div>`;
+  const dn=cmdItems(2,addJ(today(),-60)); $("cmdDone").innerHTML = dn.length ? `<table><tbody>${dn.map((it,k)=>cmdRow(it,`<button class="btn ghost small" data-cund="${k}">↩️ Pas encore livré</button>`)).join("")}</tbody></table>` : `<div class="empty">Rien de livré ces 2 derniers mois.</div>`;
   $("cmdCopy").disabled=$("cmdAll").disabled=!a.length;
 }
 $("cmdList").addEventListener("click",async e=>{ const b=e.target.closest("button[data-cok]"); if(!b) return; b.disabled=true; try{ await setCmd(cmdItems(0)[b.dataset.cok].refs,1); toast("Marqué commandé ✓"); }catch(err){ toast(errMsg(err)); b.disabled=false; } });
-$("cmdWait").addEventListener("click",async e=>{ const b=e.target.closest("button[data-cliv]"); if(!b) return; b.disabled=true; try{ await setCmd(cmdItems(1)[b.dataset.cliv].refs,2); toast("Livré ✓"); }catch(err){ toast(errMsg(err)); b.disabled=false; } });
+$("cmdWait").addEventListener("click",async e=>{ const bk=e.target.closest("button[data-cback]"); if(bk){ bk.disabled=true; try{ await setCmd(cmdItems(1)[bk.dataset.cback].refs,0); toast("Remis dans « À commander »"); }catch(err){ toast(errMsg(err)); bk.disabled=false; } return; } const b=e.target.closest("button[data-cliv]"); if(!b) return; b.disabled=true; try{ await setCmd(cmdItems(1)[b.dataset.cliv].refs,2); toast("Livré ✓"); }catch(err){ toast(errMsg(err)); b.disabled=false; } });
 $("cmdAll").onclick=async()=>{ $("cmdAll").disabled=true; try{ await setCmd(cmdItems(0).flatMap(x=>x.refs),1); toast("Tout est marqué commandé ✓"); }catch(err){ toast(errMsg(err)); } };
 $("cmdCopy").onclick=async()=>{ const t=cmdItems(0).map(it=>{const p=PROD[it.ref]; return it.q+" × "+it.ref+(p?" – "+p.nom+(p.fmt?" "+p.fmt:""):"");}).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Liste copiée ✓"); }catch(e){ toast("Copie impossible sur cet appareil"); } };
+
+$("cmdDone").addEventListener("click",async e=>{ const b=e.target.closest("button[data-cund]"); if(!b) return; b.disabled=true; try{ await setCmd(cmdItems(2,addJ(today(),-60))[b.dataset.cund].refs,1); toast("Remis en attente de livraison ✓"); }catch(err){ toast(errMsg(err)); b.disabled=false; } });
 
 /* ---------- clientes ---------- */
 let CSEG="tout", OPEN=null;
