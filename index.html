@@ -14,6 +14,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
+<script src="equipe.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -610,6 +611,8 @@ const LIRE_REGL = r => ({remises:{...REMISE_DEF,...(r.remises||{})},seuil:r.seui
 async function init(){
   const cfg=window.FIREBASE_CONFIG;
   if(!window.firebase||!cfg||!cfg.apiKey||/COLLE/.test(cfg.apiKey)){ store=localStore(); $("offline").classList.remove("hide"); $("sync").textContent="Sur cet appareil"; refresh(); return; }
+  const BQ=new URLSearchParams(location.search).get("boutique");
+  if(BQ){ firebase.initializeApp(cfg); startVitrine(firebase.firestore(),BQ); return; }
   firebase.initializeApp(cfg); const auth=firebase.auth(), fs=firebase.firestore();
   try{ fs.enablePersistence({synchronizeTabs:true}).catch(()=>{}); }catch(e){}
   const msg=t=>$("lgMsg").textContent=t;
@@ -625,7 +628,8 @@ async function init(){
     const mail=u.email||(u.providerData&&u.providerData[0]&&u.providerData[0].email)||u.displayName||"ton compte";
     $("compte").textContent=mail;
     const mref=fs.collection("membres").doc(u.uid);
-    let ok=false; try{ ok=(await mref.get()).exists; }catch(e){ ok=false; }
+    let ok=false, mdata=null; try{ const md=await mref.get(); ok=md.exists; mdata=ok?md.data():null; }catch(e){ ok=false; }
+    if(ok&&mdata&&mdata.bloque){ $("login").classList.add("hide"); $("codeBox").classList.remove("hide"); $("cdMail").textContent=mail; $("cdCode").classList.add("hide"); $("cdOk").classList.add("hide"); $("cdMsg").textContent="Ton accès à l'appli a été retiré. Contacte Emilie si c'est une erreur."; $("cdOut").onclick=async()=>{ await auth.signOut(); location.reload(); }; return; }
     if(!ok){ $("login").classList.add("hide"); $("codeBox").classList.remove("hide"); $("cdMail").textContent=mail;
       $("cdOk").onclick=async()=>{ const c=$("cdCode").value.trim().toUpperCase().replace(/\s+/g,""); if(!c){ $("cdMsg").textContent="Écris le code d'équipe."; return; } $("cdOk").disabled=true; $("cdMsg").textContent="";
         try{ await mref.set({code:c,email:mail,depuis:new Date().toISOString()}); $("codeBox").classList.add("hide"); location.reload(); }
@@ -633,6 +637,7 @@ async function init(){
       $("cdOut").onclick=async()=>{ await auth.signOut(); location.reload(); };
       return; }
     $("codeBox").classList.add("hide"); $("login").classList.add("hide");
+    setTimeout(()=>{ try{ equipeInit(fs,u,mref,mdata); }catch(e){ console.error(e); } },0);
     const col=fs.collection("users").doc(u.uid).collection("stock");
     const timer=setTimeout(()=>{$("sync").textContent="Données pas encore chargées…";},10000);
     unsub=col.onSnapshot({includeMetadataChanges:true},snap=>{
@@ -641,7 +646,7 @@ async function init(){
       snap.docs.forEach(d=>{const x=d.data(); if(!x) return; if(d.id==="reglages") r=x; else if(x.kind==="mvt") m.push({...x,id:d.id}); else if(x.kind==="client") cl[d.id.slice(4)]=x; else if(x.kind==="meta") META[d.id]=x;});
       CLIS=cl; MVTS=m; if(r) REGL=LIRE_REGL(r);
       $("sync").textContent = snap.metadata.hasPendingWrites ? "Enregistrement…" : snap.metadata.fromCache ? "Hors ligne (enregistré sur le téléphone)" : "✓ Enregistré en ligne";
-      refresh();
+      refresh(); try{ majStats(); if(!EQ.vitOk){ EQ.vitOk=1; setTimeout(publierVitrine,2000); } }catch(e){}
     }, err=>{ clearTimeout(timer); $("sync").textContent="Erreur de connexion"; $("offline").classList.remove("hide"); });
     store = {
       add:async m=>{ const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); await col.doc(id).set({...m,kind:"mvt"}); },
