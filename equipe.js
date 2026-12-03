@@ -70,6 +70,11 @@ function ajouterInterface(){
   if($("eqAcces")) $("eqAcces").addEventListener("click",clicAcces);
 }
 
+const RUBP="🌸 Parfums";
+const RUBS={"🌸 Parfums":["Parfums"],"🧴 Corps & bain":["Corps Hygiène","Gels douche","Crèmes corps","Solaires"],"💄 Maquillage":["Teint","Lèvres","Yeux"],"✨ Visage & cheveux":["Visage","Cheveux"],
+  "🏠 Maison":["Diffuseurs","Sprays ambiance","Bougies","Linge","Sols","Surfaces","Vaisselle","Salle de bains","Cuisine","Animaux"],
+  "🌿 Bien-être":["Compléments fonctionnels","Compléments sport","Substituts de repas","Huiles essentielles","Huiles végétales","Remèdes et onguents","Ensembles et accessoires"],
+  "☕ Alimentaire":["Alimentaire"],"🎁 Accessoires & cadeaux":["Accessoires","Étuis parfums de poche","Emballages cadeaux","Bundle Sportswear","Packs accessoires"]};
 const PAY_V=["Espèces","Wero","Virement","Carte bancaire","PayPal","Chèque"];
 /* ---------- vitrine publique (infos lues par la page catalogue) ---------- */
 async function publierVitrine(){ if(!EQ.fs) return; const t=$("vitTel").value.trim(); if(REGL.bon) REGL.bon.tel=REGL.bon.tel||t;
@@ -136,22 +141,26 @@ async function startVitrine(fs, uid){
   let V={}; try{ const d=await fs.collection("vitrines").doc(uid).get(); if(d.exists) V=d.data(); }catch(e){}
   if(!V.nom&&!V.vend&&!Object.keys(V).length){ div.innerHTML=`<div class="vh"><b>Catalogue</b></div><div class="empty">Ce lien n'est pas (encore) actif. Demande un nouveau lien à ta conseillère 😊</div>`; return; }
   REGL.coul=V.coul||"vert"; REGL.nom=V.nom||""; if(V.remises) REGL.remises={...REGL.remises,...V.remises}; try{ appliquerTheme(); }catch(e){} recalcPrix();
-  const CART=[]; let FAMV="";
+  const CART=[]; let FAMV="", RUB="";
   const PAYC=Array.isArray(V.pay)?V.pay.filter(p=>typeof p==="string").slice(0,8):["Espèces","Wero"];
   const infoPay=p=> p==="Wero"? (V.wero?`Envoie le montant par <b>Wero</b> au <b>${eqEsc(V.wero)}</b> depuis l'appli de ta banque, en mettant ton prénom en message 😊`:`Ta conseillère t'enverra son numéro Wero.`)
     : p==="Espèces"? `Tu règles en espèces à la remise de ta commande.` : p==="Virement"? `Ta conseillère t'enverra son RIB.` : p==="PayPal"? `Ta conseillère t'enverra son lien PayPal.` : p==="Carte bancaire"? `Paiement par carte à la remise de ta commande.` : p==="Chèque"? `Tu règles par chèque à la remise de ta commande.` : "";
   div.innerHTML=`<div class="vh"><small>${eqEsc(V.nom||"Duo d'Essence")}</small><b>Mon catalogue</b><div style="font-size:13px;opacity:.85">${V.vend?"avec "+eqEsc(V.vend):""}</div></div>
     <div class="search"><input id="vQ" placeholder="🔎 Cherche un parfum, une marque, un produit… (ex : Sauvage, vanille, gel douche)" autocomplete="off"></div>
-    <div class="famb" id="vFam" style="margin:10px 0"></div>
+    <div class="famb" id="vRub" style="margin:10px 0 4px"></div>
+    <div class="famb hide" id="vFam" style="margin:6px 0 10px"></div>
     <div id="vRes"></div>
     <div id="vCart" class="hide"><span id="vCartT"></span><button class="btn or" id="vGo">Valider ma commande</button></div>`;
+  $("vRub").innerHTML=Object.keys(RUBS).map(k=>`<button data-r="${k}" style="--c:var(--vert)">${k}</button>`).join("");
   $("vFam").innerHTML=Object.entries(FAMD).map(([k,v])=>`<button data-f="${k}" style="--c:${v[0]}">${k}</button>`).join("");
   const carte=p=>`<div class="vp">${thumb(p)}<div class="i"><b style="font-size:14px">${eqEsc(label(p))}</b>${p.rep?`<div class="muted" style="font-size:12px">≈ ${eqEsc(p.rep)}</div>`:""}<div class="muted" style="font-size:12px">${eqEsc(p.fmt||"")}</div></div><span class="pr">${eur(p.prix)}</span><button class="btn small" data-add="${eqEsc(p.ref)}">+</button></div>`;
   const montrer=()=>{ const q=$("vQ").value.trim(); let L=[];
     if(q) L=chercher(q).filter(p=>p.prix>0);
+    else if(RUB&&RUB!==RUBP&&!FAMV){ const C=RUBS[RUB]; L=Object.values(PROD).filter(p=>C.includes(p.cat)&&p.prix>0).map((p,i)=>[p,i]).sort((x,y)=>C.indexOf(x[0].cat)-C.indexOf(y[0].cat)||x[1]-y[1]).map(x=>x[0]); }
     else if(FAMV){ L=Object.entries(FAM).filter(([b,f])=>f[0]===FAMV&&PB[b]).map(([b])=>PB[b].find(p=>/70/.test(p.fmt))||PB[b][0]).filter(Boolean); }
-    $("vRes").innerHTML = L.length ? L.slice(0,60).map(carte).join("") : `<div class="empty">${q||FAMV?"Aucun produit trouvé.":"Tape le nom d'un parfum ou choisis une famille 👆"}</div>`; };
-  $("vQ").addEventListener("input",()=>{ FAMV=""; document.querySelectorAll("#vFam button").forEach(x=>x.classList.remove("on")); montrer(); });
+    $("vRes").innerHTML = L.length ? L.slice(0,q?60:250).map(carte).join("") : `<div class="empty">${q||FAMV||(RUB&&RUB!==RUBP)?"Aucun produit trouvé.":RUB===RUBP?"Choisis une famille de parfum 👆":"Tape le nom d'un produit ou choisis une rubrique 👆"}</div>`; };
+  $("vRub").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; RUB=b.dataset.r; FAMV=""; $("vQ").value=""; document.querySelectorAll("#vRub button").forEach(x=>x.classList.toggle("on",x===b)); document.querySelectorAll("#vFam button").forEach(x=>x.classList.remove("on")); $("vFam").classList.toggle("hide",RUB!==RUBP); montrer(); });
+  $("vQ").addEventListener("input",()=>{ FAMV=""; RUB=""; $("vFam").classList.add("hide"); document.querySelectorAll("#vRub button").forEach(x=>x.classList.remove("on")); document.querySelectorAll("#vFam button").forEach(x=>x.classList.remove("on")); montrer(); });
   $("vFam").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; FAMV=b.dataset.f; $("vQ").value=""; document.querySelectorAll("#vFam button").forEach(x=>x.classList.toggle("on",x===b)); montrer(); });
   const majCart=()=>{ const n=CART.reduce((a,l)=>a+l.q,0), t=CART.reduce((a,l)=>a+l.q*l.p,0); $("vCart").classList.toggle("hide",!n); $("vCartT").innerHTML=`🛍️ ${n} article(s) · <b>${eur(t)}</b>`; };
   $("vRes").addEventListener("click",e=>{ const b=e.target.closest("button[data-add]"); if(!b) return; const p=PROD[b.dataset.add]; const ex=CART.find(l=>l.ref===p.ref); if(ex) ex.q++; else CART.push({ref:p.ref,q:1,p:p.prix}); majCart(); toast("Ajouté ✓"); });
