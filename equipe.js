@@ -134,7 +134,8 @@ async function startVitrine(fs, uid){
   document.body.classList.add("vitrine");
   const css=document.createElement("style"); css.textContent=`body.vitrine>header,body.vitrine>nav,body.vitrine main,body.vitrine #offline,body.vitrine #login,body.vitrine #codeBox{display:none!important}
   #vit{max-width:760px;margin:0 auto;padding:0 12px 120px}#vit .vh{background:var(--vert);color:#fff;text-align:center;padding:22px 12px;border-radius:0 0 20px 20px;margin:0 -12px 14px}#vit .vh small{color:var(--or);letter-spacing:3px;text-transform:uppercase;font-size:11px}#vit .vh b{display:block;font-family:'Playfair Display',serif;font-size:26px}
-  .vp{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--vert-clair);border-radius:12px;padding:8px;margin-bottom:8px}.vp .i{flex:1;min-width:0}.vp .pr{font-weight:700;color:var(--vert);white-space:nowrap}
+  .vp{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid var(--vert-clair);border-radius:12px;padding:8px;margin-bottom:8px}.vp .i{flex:1;min-width:0}.vp .pr{font-weight:700;color:var(--vert);white-space:nowrap}
+  .vdb{background:none;border:none;color:var(--vert);font-weight:600;font-size:13px;padding:0;cursor:pointer}.vdt{font-size:13px;line-height:1.45;color:#444;background:var(--creme,#faf6ec);border-radius:8px;padding:8px 10px;margin-top:6px}
   #vCart{position:fixed;left:0;right:0;bottom:0;background:var(--vert);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:20}`;
   document.head.appendChild(css);
   const div=document.createElement("div"); div.id="vit"; document.body.prepend(div);
@@ -142,6 +143,8 @@ async function startVitrine(fs, uid){
   if(!V.nom&&!V.vend&&!Object.keys(V).length){ div.innerHTML=`<div class="vh"><b>Catalogue</b></div><div class="empty">Ce lien n'est pas (encore) actif. Demande un nouveau lien à ta conseillère 😊</div>`; return; }
   REGL.coul=V.coul||"vert"; REGL.nom=V.nom||""; if(V.remises) REGL.remises={...REGL.remises,...V.remises}; try{ appliquerTheme(); }catch(e){} recalcPrix();
   const CART=[]; let FAMV="", RUB="";
+  if(!window.DESC_M){ const sc=document.createElement("script"); sc.src="desc.js"; sc.onload=()=>{ try{ montrer(); }catch(e){} }; document.head.appendChild(sc); }
+  const descDe=p=>{ const M=window.DESC_M, U=window.DESC_U; if(!M) return ""; const i=M[p.ref]; return i==null?"":U[i]; };
   const PAYC=Array.isArray(V.pay)?V.pay.filter(p=>typeof p==="string").slice(0,8):["Espèces","Wero"];
   const infoPay=p=> p==="Wero"? (V.wero?`Envoie le montant par <b>Wero</b> au <b>${eqEsc(V.wero)}</b> depuis l'appli de ta banque, en mettant ton prénom en message 😊`:`Ta conseillère t'enverra son numéro Wero.`)
     : p==="Espèces"? `Tu règles en espèces à la remise de ta commande.` : p==="Virement"? `Ta conseillère t'enverra son RIB.` : p==="PayPal"? `Ta conseillère t'enverra son lien PayPal.` : p==="Carte bancaire"? `Paiement par carte à la remise de ta commande.` : p==="Chèque"? `Tu règles par chèque à la remise de ta commande.` : "";
@@ -153,7 +156,7 @@ async function startVitrine(fs, uid){
     <div id="vCart" class="hide"><span id="vCartT"></span><button class="btn or" id="vGo">Valider ma commande</button></div>`;
   $("vRub").innerHTML=Object.keys(RUBS).map(k=>`<button data-r="${k}" style="--c:var(--vert)">${k}</button>`).join("");
   $("vFam").innerHTML=Object.entries(FAMD).map(([k,v])=>`<button data-f="${k}" style="--c:${v[0]}">${k}</button>`).join("");
-  const carte=p=>`<div class="vp">${thumb(p)}<div class="i"><b style="font-size:14px">${eqEsc(label(p))}</b>${p.rep?`<div class="muted" style="font-size:12px">≈ ${eqEsc(p.rep)}</div>`:""}<div class="muted" style="font-size:12px">${eqEsc(p.fmt||"")}</div></div><span class="pr">${eur(p.prix)}</span><button class="btn small" data-add="${eqEsc(p.ref)}">+</button></div>`;
+  const carte=p=>`<div class="vp">${thumb(p)}<div class="i"><b style="font-size:14px">${eqEsc(label(p))}</b>${p.rep?`<div class="muted" style="font-size:12px">≈ ${eqEsc(p.rep)}</div>`:""}<div class="muted" style="font-size:12px">${eqEsc(p.fmt||"")}</div></div><span class="pr">${eur(p.prix)}</span><button class="btn small" data-add="${eqEsc(p.ref)}">+</button>${descDe(p)?`<div class="vd" style="flex-basis:100%"><button class="vdb" data-inf="${eqEsc(p.ref)}">ℹ️ Bienfaits</button><div class="vdt hide">${eqEsc(descDe(p))}</div></div>`:""}</div>`;
   const montrer=()=>{ const q=$("vQ").value.trim(); let L=[];
     if(q) L=chercher(q).filter(p=>p.prix>0);
     else if(RUB&&RUB!==RUBP&&!FAMV){ const C=RUBS[RUB]; L=Object.values(PROD).filter(p=>C.includes(p.cat)&&p.prix>0).map((p,i)=>[p,i]).sort((x,y)=>C.indexOf(x[0].cat)-C.indexOf(y[0].cat)||x[1]-y[1]).map(x=>x[0]); }
@@ -163,7 +166,7 @@ async function startVitrine(fs, uid){
   $("vQ").addEventListener("input",()=>{ FAMV=""; RUB=""; $("vFam").classList.add("hide"); document.querySelectorAll("#vRub button").forEach(x=>x.classList.remove("on")); document.querySelectorAll("#vFam button").forEach(x=>x.classList.remove("on")); montrer(); });
   $("vFam").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; FAMV=b.dataset.f; $("vQ").value=""; document.querySelectorAll("#vFam button").forEach(x=>x.classList.toggle("on",x===b)); montrer(); });
   const majCart=()=>{ const n=CART.reduce((a,l)=>a+l.q,0), t=CART.reduce((a,l)=>a+l.q*l.p,0); $("vCart").classList.toggle("hide",!n); $("vCartT").innerHTML=`🛍️ ${n} article(s) · <b>${eur(t)}</b>`; };
-  $("vRes").addEventListener("click",e=>{ const b=e.target.closest("button[data-add]"); if(!b) return; const p=PROD[b.dataset.add]; const ex=CART.find(l=>l.ref===p.ref); if(ex) ex.q++; else CART.push({ref:p.ref,q:1,p:p.prix}); majCart(); toast("Ajouté ✓"); });
+  $("vRes").addEventListener("click",e=>{ const ib=e.target.closest("button[data-inf]"); if(ib){ const t=ib.nextElementSibling; t.classList.toggle("hide"); ib.textContent=t.classList.contains("hide")?"ℹ️ Bienfaits":"▲ Fermer"; return; } const b=e.target.closest("button[data-add]"); if(!b) return; const p=PROD[b.dataset.add]; const ex=CART.find(l=>l.ref===p.ref); if(ex) ex.q++; else CART.push({ref:p.ref,q:1,p:p.prix}); majCart(); toast("Ajouté ✓"); });
   $("vGo").onclick=()=>{ const t=CART.reduce((a,l)=>a+l.q*l.p,0);
     ouvrir(`<h3 style="margin-top:0">🛍️ Ma commande</h3><div id="vLines">${CART.map((l,i)=>{const p=PROD[l.ref]; return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1;font-size:13px">${eqEsc(label(p))} <span class="muted">${eqEsc(p.fmt||"")}</span></span><input type="number" min="0" value="${l.q}" data-i="${i}" style="width:60px"><b style="white-space:nowrap">${eur(l.p)}</b></div>`;}).join("")}</div>
       <div style="text-align:right;font-weight:700;margin:8px 0" id="vTot">Total : ${eur(t)}</div>
