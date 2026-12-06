@@ -353,7 +353,7 @@ textarea{font:inherit;padding:9px 11px;border:1px solid var(--ligne);border-radi
     <div class="toolbar"><div class="seg" id="cSeg"><button data-c="tout" class="on">Toutes</button><button data-c="pay">À encaisser</button><button data-c="vip">VIP</button><button data-c="anniv">🎂 Ce mois-ci</button></div></div>
     <div class="box hide" id="cliNew"></div>
     <div class="hist" id="cList"></div>
-    <p class="muted">Les fiches se créent aussi toutes seules avec le nom que tu mets dans une vente. Les relances arrivent 3 jours, 3 semaines et 3 mois après chaque achat, et une semaine avant l'anniversaire.</p>
+    <p class="muted">Les fiches se créent aussi toutes seules avec le nom que tu mets dans une vente. Les relances arrivent 3 jours, 3 semaines et 3 mois après que la cliente a reçu sa commande (le jour de la vente si c'était en stock, sinon le jour où tu cliques « Livré »), et une semaine avant l'anniversaire.</p>
   </section>
 
   <!-- CADEAUX & FRAIS -->
@@ -877,7 +877,7 @@ $("invOk").onclick=async()=>{ const lines=Object.entries(INV).filter(([r,v])=>v!
 
 /* ---------- à commander ---------- */
 function cmdItems(state,depuis){ const o={}; MVTS.forEach(m=>{ if(m.t!=="vente") return; if(depuis&&(m.date||"")<depuis) return; (m.lines||[]).forEach((l,i)=>{ if(!l.cmd||(l.cmdOk||0)!==state) return; const k=l.ref; o[k]=o[k]||{ref:k,q:0,cli:[],refs:[]}; o[k].q+=l.q; if(m.client) o[k].cli.push(m.client); o[k].refs.push([m.id,i]); }); }); return Object.values(o).sort((a,b)=>(PROD[a.ref]?label(PROD[a.ref]):a.ref).localeCompare(PROD[b.ref]?label(PROD[b.ref]):b.ref)); }
-async function setCmd(refs,val){ const by={}; refs.forEach(([id,i])=>(by[id]=by[id]||[]).push(i)); for(const [id,is] of Object.entries(by)){ const m=MVTS.find(x=>x.id===id); if(!m) continue; const lines=m.lines.map((l,i)=>is.includes(i)?{...l,cmdOk:val}:l); await store.upd(id,{lines}); } }
+async function setCmd(refs,val){ const by={}; refs.forEach(([id,i])=>(by[id]=by[id]||[]).push(i)); for(const [id,is] of Object.entries(by)){ const m=MVTS.find(x=>x.id===id); if(!m) continue; const lines=m.lines.map((l,i)=>{ if(!is.includes(i)) return l; const n={...l,cmdOk:val}; if(val===2) n.livD=today(); else delete n.livD; return n; }); await store.upd(id,{lines}); } }
 function cmdRow(it,btn){ const p=PROD[it.ref]; return `<tr><td><div class="pc">${thumb(p)}<div><b>${esc(p?label(p):it.ref)}</b>${repTxt(p)}<div class="muted">${esc(p?p.fmt:"")} · réf. ${esc(it.ref)}${it.cli.length?" · pour "+esc([...new Set(it.cli)].join(", ")):""}</div></div></div></td><td class="n"><span class="qte">${it.q}</span></td><td class="n">${btn}</td></tr>`; }
 function renderCmd(){
   const a=cmdItems(0), w=cmdItems(1), n=a.reduce((s,x)=>s+x.q,0);
@@ -914,10 +914,12 @@ function clientes(){
   return Object.values(o);
 }
 const ETAPES=[["j3",3,"3 jours"],["s3",21,"3 semaines"],["m3",90,"3 mois"]];
+/* date à partir de laquelle on relance : la vente si tout était en stock, sinon le jour où la commande est livrée */
+function dateRecue(m){ const c=(m.lines||[]).filter(l=>l.cmd); if(!c.length) return m.date; if(c.some(l=>(l.cmdOk||0)!==2)) return ""; return c.map(l=>l.livD||m.date).sort().pop(); }
 function relances(){
   const t=today(), L=[], cmap={}; clientes().forEach(c=>cmap[c.k]=c);
   MVTS.forEach(m=>{ if(m.t!=="vente"||!m.client||!m.date) return; const c=cmap[slug(m.client)];
-    ETAPES.forEach(([k,j,lbl])=>{ const due=addJ(m.date,j); if(due>t||(m.rel&&m.rel[k])) return; if(joursAvant(due)<-30) return;
+    const base=dateRecue(m); if(!base) return; ETAPES.forEach(([k,j,lbl])=>{ const due=addJ(base,j); if(due>t||(m.rel&&m.rel[k])) return; if(joursAvant(due)<-30) return;
       L.push({type:k,lbl:"Relance "+lbl,due,c,m,prod:prodNom((m.lines||[]).map(l=>l.ref))}); }); });
   MVTS.forEach(m=>{ if(m.t!=="ech"||!m.client||!m.date) return; const k=slug(m.client); const c=cmap[k]||{k,nom:m.client,...(CLIS[k]||{})};
     const due=addJ(m.date,5); if(due>t||(m.rel&&m.rel.ech)||joursAvant(due)<-30) return;
