@@ -15,7 +15,6 @@ function equipeInit(fs, u, mref, mdata){
   // commandes reçues depuis le lien catalogue
   EQ.unsubCmd = fs.collection("commandes").where("pour","==",u.uid).onSnapshot(s=>{ EQ.cmds=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.created||"").localeCompare(a.created||"")); renderCmdRecues(); }, ()=>{});
   if(EQ.admin) EQ.unsubMem = fs.collection("membres").onSnapshot(s=>{ EQ.membres=s.docs.map(d=>({...d.data(),uid:d.id})); renderEquipe(); }, ()=>{});
-  $("pPartage").checked = mdata && mdata.partage!==false;
   setTimeout(rappelDuJour, 1500);
 }
 
@@ -26,10 +25,10 @@ function ajouterInterface(){
   if(EQ.admin){
     $("nav").insertAdjacentHTML("beforeend",`<button data-v="equipe">👑 Mon équipe</button>`);
     $("v-regl").insertAdjacentHTML("beforebegin",`<section id="v-equipe" class="hide">
-      <h2>👑 Mon équipe – ${eqEsc(MOIS[+moisCourant().slice(5,7)-1])}</h2>
+      <h2>👑 Mon équipe</h2>
       <div class="kpis" id="eqKpis"></div>
       <div id="eqListe" style="margin-top:12px"></div>
-      <h2>🔐 Accès à l'appli</h2>
+      <h2>📲 Qui a installé l'appli</h2>
       <p class="muted" style="margin-top:-4px">Toutes les personnes qui ont tapé le code d'équipe. « Retirer » bloque l'accès tout de suite (leurs données restent, tu peux les réintégrer).</p>
       <div id="eqAcces"></div>
     </section>`);
@@ -48,9 +47,7 @@ function ajouterInterface(){
       <div style="margin-top:12px;font-weight:600">💳 Moyens de paiement que j'accepte</div>
       <div class="pays" id="vitPay" style="margin-top:6px"></div>
       <label class="f" style="margin-top:8px" id="vitWeroL">Mon numéro Wero<input id="vitWero" type="tel" placeholder="06 12 34 56 78"></label>
-      <div class="muted" style="font-size:12px;margin-top:4px">La page prend le nom et la couleur de « Personnaliser mon appli ». Pense à 💾 Enregistrer les réglages après un changement.</div></div>
-    <h2>📊 Partager mes totaux avec ma marraine</h2>
-    <div class="box"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pPartage" style="width:22px;height:22px" checked><span>Emilie voit mes <b>totaux du mois</b> (chiffre, points, palier). Jamais mes clientes ni le détail de mes ventes.</span></label></div>`);
+      <div class="muted" style="font-size:12px;margin-top:4px">La page prend le nom et la couleur de « Personnaliser mon appli ». Pense à 💾 Enregistrer les réglages après un changement.</div></div>`);
   $("lienCat").value=lienCatalogue();
   $("lienCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(lienCatalogue()); toast("Lien copié ✓"); }catch(e){ $("lienCat").select(); toast("Sélectionne et copie le lien"); } };
   $("lienWa").onclick=()=>{ window.open("https://wa.me/?text="+encodeURIComponent("Coucou ! 🌿 Voici mon catalogue "+NOM()+" : choisis tes produits et valide, je reçois ta commande directement 😊\n"+lienCatalogue()),"_blank"); };
@@ -64,7 +61,6 @@ function ajouterInterface(){
   const savePay=async()=>{ const bon={...(REGL.bon||{}),payV:PV,wero:$("vitWero").value.trim()}; try{ await store.saveRegl({...REGL,bon}); REGL.bon=bon; publierVitrine(); toast("Paiements enregistrés ✓"); }catch(e){ toast("Pas enregistré, réessaie"); } };
   $("vitPay").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; const p=b.dataset.p; PV=PV.includes(p)?PV.filter(x=>x!==p):PAY_V.filter(x=>PV.includes(x)||x===p); dessinPay(); savePay(); });
   $("vitWero").addEventListener("change",savePay);
-  $("pPartage").addEventListener("change",async e=>{ try{ await EQ.mref.update({partage:e.target.checked, stats: e.target.checked?calcStats():null}); EQ.lastStats=""; toast(e.target.checked?"Totaux partagés ✓":"Partage arrêté"); }catch(err){ toast("Pas enregistré, réessaie"); } });
   $("okRegl").addEventListener("click",()=>setTimeout(publierVitrine,800));
   $("recList").addEventListener("click",clicRecue);
   if($("eqAcces")) $("eqAcces").addEventListener("click",clicAcces);
@@ -85,8 +81,8 @@ function calcStats(){ const mo=moisCourant(); const v=MVTS.filter(m=>m.t==="vent
   const P=paliers(); const pal=P.filter(x=>s.pt>=x[1]).pop();
   return {mois:mo,ca:Math.round(s.ca*100)/100,ben:Math.round(s.ben*100)/100,pt:Math.round(s.pt*100)/100,nb:s.nb,palier:pal?pal[0]:"",maj:new Date().toISOString()}; }
 let statsT=null;
-function majStats(){ if(!EQ.mref||!$("pPartage")||!$("pPartage").checked) return; clearTimeout(statsT); statsT=setTimeout(async()=>{ const st=calcStats(), k=JSON.stringify({...st,maj:0}); if(k===EQ.lastStats) return; EQ.lastStats=k;
-  try{ await EQ.mref.update({stats:st,nom:monNom(),vu:new Date().toISOString()}); }catch(e){} },3000); }
+function majStats(){ if(!EQ.mref||EQ.lastStats) return; EQ.lastStats="1"; clearTimeout(statsT); statsT=setTimeout(async()=>{
+  try{ await EQ.mref.update({nom:monNom(),vu:new Date().toISOString(),stats:firebase.firestore.FieldValue.delete()}); }catch(e){ try{ await EQ.mref.update({nom:monNom(),vu:new Date().toISOString()}); }catch(_){} } },3000); }
 
 /* ---------- commandes reçues ---------- */
 function renderCmdRecues(){ const n=EQ.cmds.filter(c=>!c.vu).length; ["bRec","bRec2"].forEach(i=>{ if($(i)){ $(i).textContent=n; $(i).classList.toggle("hide",!n); } });
@@ -105,19 +101,11 @@ async function clicRecue(e){ const b=e.target.closest("button[data-rc]"); if(!b)
   document.querySelector('#bonSeg button[data-b="nouveau"]').click(); toast("Vérifie, choisis le paiement et valide le bon ✓"); window.scrollTo(0,0); }
 
 /* ---------- mon équipe (admin) ---------- */
-function renderEquipe(){ if(!$("eqListe")) return; const mo=moisCourant(); const M=EQ.membres.filter(m=>m.uid!==EQ.u.uid);
-  const act=M.filter(m=>!m.bloque), part=act.filter(m=>m.partage!==false&&m.stats&&m.stats.mois===mo);
-  const tot=part.reduce((a,m)=>({ca:a.ca+m.stats.ca,pt:a.pt+m.stats.pt}),{ca:0,pt:0});
-  $("eqKpis").innerHTML=`<div class="kpi"><div class="l">Partenaires</div><div class="v">${act.length}</div></div><div class="kpi"><div class="l">CA équipe (mois)</div><div class="v">${eur(tot.ca)}</div></div><div class="kpi"><div class="l">Points équipe</div><div class="v">${fmtPt(tot.pt)} PT</div></div>`;
-  const P=paliers(), max=P[2][1];
-  $("eqListe").innerHTML = act.length ? act.sort((a,b)=>((b.stats&&b.stats.mois===mo?b.stats.pt:0)-(a.stats&&a.stats.mois===mo?a.stats.pt:0))).map(m=>{ const s=m.stats&&m.stats.mois===mo?m.stats:null; const nom=m.nom||m.email;
-    if(m.partage===false) return `<div class="box" style="margin-bottom:8px"><b>${eqEsc(nom)}</b> <span class="muted">· ne partage pas ses totaux</span></div>`;
-    const next=s?P.find(x=>s.pt<x[1]):P[0]; const aide=!s||s.pt<P[0][1]/2;
-    return `<div class="box" style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${eqEsc(nom)}</b><span>${s&&s.palier?"🏅 "+eqEsc(s.palier):"<span class='muted'>pas encore de palier</span>"}</span></div>
-      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:4px"><span>💶 ${eur(s?s.ca:0)}</span><span>⭐ ${fmtPt(s?s.pt:0)} PT</span><span>🛍️ ${s?s.nb:0} vente(s)</span></div>
-      <div style="height:8px;border-radius:4px;background:var(--vert-clair);margin:8px 0 4px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100,(s?s.pt:0)/max*100)}%;background:linear-gradient(90deg,var(--vert2),var(--or))"></i></div>
-      <div class="muted" style="font-size:12px">${next?`Encore ${fmtPt(next[1]-(s?s.pt:0))} PT pour ${next[0]}`:"👑 Platinum atteint"}${aide?" · 💛 un petit coup de pouce ?":""}${m.vu?" · vue le "+fr(m.vu.slice(0,10)):""}</div></div>`; }).join("") : `<div class="empty">Personne n'a encore rejoint l'appli avec le code.</div>`;
-  $("eqAcces").innerHTML = M.length ? M.sort((a,b)=>(a.email||"").localeCompare(b.email||"")).map(m=>`<div class="bonl" style="cursor:default"><div><b>${eqEsc(m.nom||m.email)}</b><div class="muted" style="font-size:12px">${eqEsc(m.email||"")} · depuis le ${fr((m.depuis||"").slice(0,10))}${m.bloque?" · <b style='color:var(--rouge)'>accès retiré</b>":""}</div></div><button class="btn ${m.bloque?"":"ghost"} small" data-acc="${m.uid}">${m.bloque?"↩️ Réintégrer":"🚫 Retirer"}</button></div>`).join("") : `<div class="empty">Personne pour l'instant.</div>`; }
+function renderEquipe(){ if(!$("eqListe")) return; const M=EQ.membres.filter(m=>m.uid!==EQ.u.uid);
+  const act=M.filter(m=>!m.bloque), sem=act.filter(m=>m.vu&&m.vu.slice(0,10)>=addJ(today(),-7)).length;
+  $("eqKpis").innerHTML=`<div class="kpi"><div class="l">Ont installé l'appli</div><div class="v">${act.length}</div></div><div class="kpi"><div class="l">L'ont ouverte cette semaine</div><div class="v">${sem}</div></div>`;
+  $("eqListe").innerHTML="";
+  $("eqAcces").innerHTML = M.length ? M.sort((a,b)=>(a.nom||a.email||"").localeCompare(b.nom||b.email||"")).map(m=>`<div class="bonl" style="cursor:default"><div><b>${m.bloque?"🚫":"✅"} ${eqEsc(m.nom||m.email)}</b><div class="muted" style="font-size:12px">${eqEsc(m.email||"")} · installée le ${fr((m.depuis||"").slice(0,10))}${m.vu?" · dernière ouverture le "+fr(m.vu.slice(0,10)):""}${m.bloque?" · <b style='color:var(--rouge)'>accès retiré</b>":""}</div></div><button class="btn ${m.bloque?"":"ghost"} small" data-acc="${m.uid}">${m.bloque?"↩️ Réintégrer":"🚫 Retirer"}</button></div>`).join("") : `<div class="empty">Personne n'a encore installé l'appli avec le code.</div>`; }
 async function clicAcces(e){ const b=e.target.closest("button[data-acc]"); if(!b) return; const m=EQ.membres.find(x=>x.uid===b.dataset.acc); if(!m) return;
   if(!m.bloque&&b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="Sûre ? Appuie encore"; return; }
   try{ await EQ.fs.collection("membres").doc(m.uid).update({bloque:!m.bloque}); toast(m.bloque?"Accès rendu ✓":"Accès retiré"); }catch(err){ toast("Pas enregistré, réessaie"); } }
